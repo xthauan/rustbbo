@@ -4,7 +4,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{AbortSignal, Headers, ReferrerPolicy, RequestCredentials, RequestInit, RequestRedirect, Response};
 
 use super::local;
-use crate::exchange::{Method, Request, RequestError};
+use crate::exchange::{Call, Method, Reply, Request, RequestError};
 
 const TIMEOUT_MS: u32 = 60_000;
 
@@ -30,6 +30,10 @@ async fn fetch(url: &str, init: &RequestInit) -> Result<Vec<u8>, RequestError> {
 pub struct Stranger;
 
 impl Stranger {
+    pub async fn request(&self, _call: &Call, _largest: u64) -> Result<Reply, RequestError> {
+        Err(RequestError::Transport("plugins cannot make requests in the page".into()))
+    }
+
     pub async fn ask(&self, url: &str, json: Option<&str>, largest: u64) -> Result<Vec<u8>, RequestError> {
         let init = RequestInit::new();
         init.set_credentials(RequestCredentials::Omit);
