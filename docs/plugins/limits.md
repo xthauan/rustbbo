@@ -76,6 +76,7 @@ playing sounds, and saving files of its own.
 - Read files of the computer, or the settings of other plugins.
 - Do something that needs a permission it does not declare.
 - Ask for pages that are not in its `Cargo.toml`, or of the network at home.
+- Read a [secret](web.md#secrets), send it to another host, or put it anywhere but where its `Cargo.toml` says.
 - Do with a command, its own or of another plugin, what it has no permission for.
 - Change what a moderator says. It can hide it, with the permission `moderator_alerts`.
 - Pass a window of its own for one of the client: every window has the icon of its plugin in the title.
@@ -100,6 +101,8 @@ Nobody who writes a normal plugin gets near them. They are there for the ones th
 | `#[every]` | the shortest one, a tenth of a second |
 | Files | 200, and 8 MB among all of them |
 | Pages | 4 at the same time, 2 MB each answer |
+| Requests | 256 KB sent, 16 headers of 512 letters, 32 names in the query, a tag of 200 letters |
+| Secrets | 8, of 512 letters unless `longest` says up to 4096. After 10 refusals 401 or 403 in a minute one is not used until it is written again |
 | A window | 1500 controls, 300 options in a menu, 10,000 letters in a text and 20 views in HTML |
 | Images | PNG, of 2048 pixels a side, and 32 million pixels among all of them |
 | Methods | 500, with 2000 places |
