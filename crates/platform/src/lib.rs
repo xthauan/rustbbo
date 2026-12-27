@@ -86,6 +86,9 @@ pub mod program {
     pub use crate::imp::program::read_ahead;
 }
 
+pub mod vault {
+    pub use crate::imp::vault::{IS_PROTECTED, open, seal};
+}
 pub mod vitals {
     pub use crate::exchange::Vitals;
 }
