@@ -23,7 +23,7 @@ fn is_like_a_page(piece: &str) -> bool {
     ends_like_one && parts.next().is_some_and(|before| !before.is_empty())
 }
 
-fn link_in(text: &str) -> Option<&str> {
+pub(crate) fn link_in(text: &str) -> Option<&str> {
     let is_apart = |letter: char| !letter.is_alphanumeric() && letter != '-' && !DOTS.contains(&letter);
     text.split_whitespace().find(|word| word.contains("://") || word.split(is_apart).any(is_like_a_page))
 }
@@ -42,7 +42,7 @@ impl Reason {
     }
 }
 
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= LONGEST_NAME && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 

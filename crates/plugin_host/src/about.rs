@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::reason::Reason;
+use crate::secret::SecretUse;
 
 const MOST_AUTHORS: usize = 5;
 const LONGEST_NAME: usize = 40;
@@ -105,6 +106,8 @@ pub struct About {
     pub news: BTreeMap<String, Texts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, SecretUse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -131,6 +134,12 @@ pub enum AboutError {
     TooMany { what: &'static str, most: usize },
     #[error("its {0} has characters that cannot be shown, or more than one line")]
     Unreadable(&'static str),
+    #[error("{0:?} is not the name of a secret: lower case letters, numbers and _")]
+    Secret(String),
+    #[error("the secret {0} goes to {1}, which is not among the hosts of web")]
+    SecretHost(String, String),
+    #[error("the secret {name} {why}")]
+    SecretPlace { name: String, why: String },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -232,6 +241,7 @@ impl About {
             check_texts("news", news, LONGEST_NEWS, Shape::Paragraphs)?;
         }
         self.check_permissions()?;
+        self.check_secrets()?;
         match &self.page {
             Some(page) if page.len() > LONGEST_PAGE || !is_page(page) => Err(AboutError::Page(page.clone())),
             _ => Ok(()),
