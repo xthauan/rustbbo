@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
 use platform::clock::Instant;
+use plugin_host::told;
 use plugins::actions::Argument;
 use plugins::events::{Closed, EventKind, Opened, Opening};
 use plugins::limits::{MOST_QUESTIONS, REDRAW};
@@ -9,6 +10,7 @@ use plugins::windows::Page;
 
 use super::cover::Cover;
 use super::desk::Wish;
+use super::manager;
 use super::pages::{self, Turned};
 use super::roster::running_named;
 use super::running::Cause;
@@ -227,10 +229,42 @@ impl Plugins {
         self.interface.askers.extend(asker);
     }
 
+    pub fn ask_secret(&mut self, ctx: &mut Ctx, index: usize, name: &str, is_retried: bool) {
+        let plugin = &self.running[index];
+        let id = plugin.about().id.clone();
+        let Some(secret) = plugin.about().secret(name) else { return };
+        if self.interface.askers.iter().any(|asker| asker.plugin == id && asker.is_secret()) {
+            return;
+        }
+        let texts = manager::texts(ctx.state);
+        let language = manager::language(ctx.state).tag();
+        let what = told(&secret.name, language);
+        let mut question = texts.secret_asked.replace("%plugin%", plugin.cover().name()).replace("%secret%", what);
+        question = question.replace("%hosts%", &secret.hosts.join(", "));
+        if is_retried {
+            question = format!("{}\n\n{question}", texts.secret_unfit.replace("%secret%", what));
+        }
+        if !platform::vault::IS_PROTECTED {
+            question = format!("{question}\n\n{}", texts.secrets_unprotected);
+        }
+        let longest = u32::try_from(secret.longest()).unwrap_or(u32::MAX);
+        let title = plugin.cover().name().to_owned();
+        let purpose = Purpose::Secret { name: name.to_owned(), longest, value: None };
+        let asker = Asker::open(ctx, plugin.cover(), &title, question, String::new(), purpose);
+        self.interface.askers.extend(asker);
+    }
+
     fn accepted(&mut self, ctx: &mut Ctx, plugin: &str, purpose: Purpose) {
         let Some(index) = self.index_of(plugin) else { return };
         match purpose {
-            Purpose::Write { .. } | Purpose::Agree { .. } | Purpose::Tell { .. } => {}
+            Purpose::Write { .. } | Purpose::Agree { .. } | Purpose::Tell { .. } | Purpose::Secret { value: None, .. } => {}
+            Purpose::Secret { name, value: Some(value), .. } => match self.running[index].keep_secret(ctx, &name, value) {
+                Ok(wishes) => {
+                    self.manager.outdate();
+                    self.grant(ctx, index, wishes);
+                }
+                Err(_) => self.ask_secret(ctx, index, &name, true),
+            },
             Purpose::Run { action, given, replies } => self.run(ctx, index, action, (given, replies), Cause::Player),
             Purpose::Touch { action, given, touch } => {
                 let (_, wishes) = self.running[index].view(ctx, action, given, Some(touch));

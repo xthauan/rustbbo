@@ -545,6 +545,7 @@ dependencies = [
  "winit",
  "winresource",
  "xkbcommon-dl",
+ "zeroize",
  "zip",
 ]
 

@@ -63,8 +63,9 @@ impl Plugins {
         self.manager.show_icon(ctx.state, &package.about.id, icon);
         self.running[before].save(ctx);
         let (path, saved) = (self.running[before].path().to_owned(), self.running[before].saved());
-        let disk = self.files.disk().clone();
-        let mut plugin = Running::start(machine, path, package, language, self.shared(), (saved, disk)).map_err(|e| e.to_string())?;
+        let (disk, origin) = (self.files.disk().clone(), self.shelf.origin_of(&path));
+        let started = Running::start(machine, path, package, language, self.shared(), (saved, disk, origin));
+        let mut plugin = started.map_err(|e| e.to_string())?;
         let mut windows = Vec::new();
         for Reopened { name, at, given } in self.reopened(before) {
             let Some(action) = plugin.window_named(&name) else { continue };

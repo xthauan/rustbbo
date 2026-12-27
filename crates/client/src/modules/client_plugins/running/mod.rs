@@ -13,7 +13,7 @@ use platform::clock::{Duration, Instant};
 use plugin_host::{About, Fault, Machine, Package};
 use plugins::actions::{Argument, Missing, Offer, Place, Replies};
 use plugins::bubbles::Bubble;
-use plugins::events::{Event, EventKind, Happening, Packed, SettingsChanged, Started, UserMoved};
+use plugins::events::{Event, EventKind, Happening, Packed, SecretChanged, SettingsChanged, Started, UserMoved};
 use plugins::limits::SHORTEST_PERIOD;
 use plugins::message::{Input, Output};
 use plugins::overlay::Mark;
@@ -29,11 +29,13 @@ use super::changes::ChatChanges;
 use super::cover::Cover;
 use super::desk::{Desk, Wish};
 use super::disk::Disk;
-use super::kept::{Allowance, Automation, Crowd, Errands, Kept, Loans, Storage};
+use super::kept::{Allowance, Automation, Crowd, Errands, Kept, Loans, Replied, Storage};
 use super::manager::Bound;
+use super::manager::record::Grant;
 use super::reach::{Commands, Reach};
 use super::records::Records;
 use super::scenery::Decor;
+use super::secrets::{Heard, Hidden, Locker, Opened, Origin, Pacer, Secrets};
 use super::store::{self, Saved};
 use super::usage;
 use super::window::Purpose;
@@ -46,6 +48,7 @@ pub struct Shared {
     pub records: Rc<RefCell<Records>>,
     pub diary: Diary,
     pub commands: Commands,
+    pub pacer: Rc<RefCell<Pacer>>,
 }
 
 const TOLD_PICTURES: u32 = 8;
@@ -79,6 +82,14 @@ pub struct Running {
     is_put_away: bool,
     pub chat: ChatChanges,
     pub variables: Values,
+    pub secrets_lost: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretState {
+    Missing,
+    Set,
+    Wrong,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,9 +105,12 @@ impl Running {
         package: Package,
         language: &'static str,
         shared: Shared,
-        (saved, disk): (Saved, Disk),
+        (saved, disk, origin): (Saved, Disk, Origin),
     ) -> Result<Self, Fault> {
-        let Saved { settings, windows, files } = saved;
+        let Saved { settings, windows, files, secrets } = saved;
+        let (mut table, opened) = Secrets::open(secrets.as_deref(), origin);
+        table.keep_only(|name| package.about.secret(name).is_some());
+        let locker = Locker::new(table, store::secrets(&path), disk.clone(), secrets.is_some());
         machine.ask(&Input::Start { settings: settings.clone() }, &mut |_| Vec::new())?;
         let timers = machine.description().actions.iter().enumerate().flat_map(|(action, places)| {
             places.places.iter().filter_map(move |place| match place {
@@ -118,8 +132,14 @@ impl Running {
             is_clicked: false,
             rhythm: None,
             automation: Automation::of(machine.additions()),
-            reach: Reach { permissions: machine.permissions().to_vec(), hosts: package.about.hosts().to_vec() },
+            reach: Reach {
+                permissions: machine.permissions().to_vec(),
+                hosts: package.about.hosts().to_vec(),
+                secrets: Grant::all_of(&package.about),
+            },
             commands: shared.commands,
+            locker,
+            pacer: shared.pacer,
         };
         Ok(Self {
             kept,
@@ -141,6 +161,7 @@ impl Running {
             is_put_away: false,
             chat: ChatChanges::default(),
             variables: Values::new(),
+            secrets_lost: opened != Opened::Kept,
         })
     }
 
@@ -225,12 +246,52 @@ impl Running {
                 wishes.extend(self.hear(ctx, &page.into()).1);
             }
         }
-        for reply in self.kept.errands.replies() {
+        for Replied { reply, key, secret } in self.kept.errands.replies() {
+            let heard = key.map(|key| self.kept.pacer.borrow_mut().heard(&key, &reply, now));
             if self.hears(EventKind::WebReply) {
                 wishes.extend(self.hear(ctx, &reply.into()).1);
             }
+            if let (Some(Heard::Wrong), Some(name)) = (heard, secret)
+                && self.kept.locker.table.mark_wrong(&name)
+            {
+                let why = format!("its page refused the secret {name} again and again: it is not used until the player writes it again");
+                self.kept.diary.trouble(&self.cover.about().id, &why, now);
+                wishes.extend(self.tell_secret(ctx, &name));
+            }
         }
         wishes
+    }
+
+    pub fn tell_secret(&mut self, ctx: &mut Ctx, name: &str) -> Vec<Wish> {
+        if !self.hears(EventKind::SecretChanged) {
+            return Vec::new();
+        }
+        let changed = SecretChanged { name: name.to_owned(), is_set: self.kept.locker.table.is_set(name) };
+        self.hear(ctx, &changed.into()).1
+    }
+
+    pub fn keep_secret(&mut self, ctx: &mut Ctx, name: &str, value: Hidden) -> Result<Vec<Wish>, String> {
+        let Some(secret) = self.cover.about().secret(name) else { return Err(format!("{name} is not a secret of the plugin")) };
+        if !secret.fits(value.expose()) {
+            return Err(format!("{name} does not fit its shape"));
+        }
+        self.kept.locker.keep(name, value);
+        Ok(self.tell_secret(ctx, name))
+    }
+
+    pub fn forget_secret(&mut self, ctx: &mut Ctx, name: &str) -> Vec<Wish> {
+        if self.kept.locker.forget(name) { self.tell_secret(ctx, name) } else { Vec::new() }
+    }
+
+    pub fn secret_state(&self, name: &str) -> SecretState {
+        let table = &self.kept.locker.table;
+        if table.is_wrong(name) {
+            SecretState::Wrong
+        } else if table.is_set(name) {
+            SecretState::Set
+        } else {
+            SecretState::Missing
+        }
     }
 
     pub fn heard(&self) -> &[EventKind] {

@@ -47,7 +47,7 @@ impl Plugins {
             package,
             manager::language(ctx.state).tag(),
             self.shared(),
-            (saved, self.files.disk().clone()),
+            (saved, self.files.disk().clone(), self.shelf.origin_of(path)),
         ) {
             Ok(plugin) => {
                 self.join(ctx, self.running.len(), plugin);
@@ -235,6 +235,17 @@ impl Plugins {
                 self.manager.rebuild(ctx, &self.shelf);
             }
             Order::Workbench => self.workbench.toggle(ctx),
+            Order::WriteSecret { id, name } => {
+                if let Some(index) = self.index_of(&id) {
+                    self.ask_secret(ctx, index, &name, false);
+                }
+            }
+            Order::ClearSecret { id, name } => {
+                if let Some(index) = self.index_of(&id) {
+                    let wishes = self.running[index].forget_secret(ctx, &name);
+                    self.grant(ctx, index, wishes);
+                }
+            }
         }
         self.shelf.store(self.files.disk());
         self.manager.outdate();
@@ -343,6 +354,7 @@ impl Plugins {
         let was_off = self.shelf.record(id).is_some_and(|record| !record.on);
         if let Some(path) = self.target(id) {
             self.shelf.accept(id, &fetched.wants, &path);
+            self.shelf.come_from(id, fetched.origin);
         }
         if was_off {
             self.shelf.turn_off(id);

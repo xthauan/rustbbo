@@ -7,6 +7,7 @@ use super::shelf::{Trouble, Trust};
 use super::shop::{Fetched, Problem};
 use super::summary::Summary;
 use crate::modules::client_plugins::opened::Opened;
+use crate::modules::client_plugins::secrets::Origin;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Useless {
@@ -37,7 +38,7 @@ pub fn take(path: &Path, folder: &Path, language: &str) -> Result<Handed, Useles
     })?;
     let summary = Summary::of(&package, &machine, language);
     let wants: Wants = summary.wants();
-    let file = Fetched::keep(&summary.about.id, wants, &bytes, folder).map_err(Useless::Problem)?;
+    let file = Fetched::keep(&summary.about.id, (wants, Origin::File), &bytes, folder).map_err(Useless::Problem)?;
     Ok(Handed { summary, file })
 }
 

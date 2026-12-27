@@ -2,30 +2,67 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use platform::storage;
+use plugin_host::{About, Place};
 use plugins::permission::Permission;
 use serde::{Deserialize, Serialize};
 
 use crate::host::Settings;
 use crate::modules::client_plugins::disk::Disk;
+use crate::modules::client_plugins::secrets::Origin;
 
 const FILE: &str = "plugins.json";
 const CACHE: &str = "cache";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Grant {
+    pub name: String,
+    pub hosts: Vec<String>,
+    pub place: String,
+}
+
+fn written(place: &Place) -> String {
+    match place {
+        Place::Header { name, prefix } => format!("header {name} {prefix}"),
+        Place::Basic => "basic".to_owned(),
+        Place::Path => "path".to_owned(),
+        Place::Address => "address".to_owned(),
+        Place::Field(pointer) => format!("field {pointer}"),
+        Place::Sign { name, prefix } => format!("sign {name} {prefix}"),
+    }
+}
+
+impl Grant {
+    pub fn all_of(about: &About) -> Vec<Self> {
+        let grant = |(name, secret): (&String, &plugin_host::SecretUse)| {
+            let place = secret.place(name).map_or_else(|_| "nowhere".to_owned(), |place| written(&place));
+            let frame = secret.frame.as_deref().map(|frame| format!(" frame {frame}")).unwrap_or_default();
+            Self { name: name.clone(), hosts: secret.hosts.clone(), place: place + &frame }
+        };
+        about.secrets.iter().map(grant).collect()
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wants {
     pub permissions: Vec<Permission>,
     pub hosts: Vec<String>,
+    pub secrets: Vec<Grant>,
 }
 
 impl Wants {
     pub fn is_empty(&self) -> bool {
-        self.permissions.is_empty() && self.hosts.is_empty()
+        self.permissions.is_empty() && self.hosts.is_empty() && self.secrets.is_empty()
+    }
+
+    pub fn of(permissions: Vec<Permission>, about: &About) -> Self {
+        Self { permissions, hosts: about.hosts().to_vec(), secrets: Grant::all_of(about) }
     }
 
     pub fn beyond(&self, known: &Self) -> Self {
         Self {
             permissions: self.permissions.iter().copied().filter(|permission| !known.permissions.contains(permission)).collect(),
             hosts: self.hosts.iter().filter(|host| !known.hosts.contains(host)).cloned().collect(),
+            secrets: self.secrets.iter().filter(|grant| !known.secrets.contains(grant)).cloned().collect(),
         }
     }
 }
@@ -40,6 +77,10 @@ pub struct Record {
     file: Option<String>,
     since: Option<u64>,
     lost_keys: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    secrets: Vec<Grant>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 fn name_of(path: &Path) -> Option<&str> {
@@ -55,6 +96,7 @@ impl Record {
         self.file = name_of(path).map(str::to_owned);
         self.accepted = wants.permissions.iter().map(|permission| permission.name().to_owned()).collect();
         self.hosts.clone_from(&wants.hosts);
+        self.secrets.clone_from(&wants.secrets);
     }
 
     pub fn since(&self) -> u64 {
@@ -69,7 +111,7 @@ impl Record {
 
     pub fn accepted(&self) -> Wants {
         let permissions = self.accepted.iter().filter_map(|name| Permission::of(name)).collect();
-        Wants { permissions, hosts: self.hosts.clone() }
+        Wants { permissions, hosts: self.hosts.clone(), secrets: self.secrets.clone() }
     }
 }
 
@@ -210,8 +252,27 @@ mod tests {
     }
 
     fn accepted(records: &mut Records, id: &str) {
-        let wants = Wants { permissions: vec![Permission::Speak], hosts: vec!["example.com".into()] };
+        let wants = Wants { permissions: vec![Permission::Speak], hosts: vec!["example.com".into()], secrets: Vec::new() };
         records.plugins.entry(id.to_owned()).or_default().accept(&wants, Path::new("night-light.plugin"));
+    }
+
+    #[test]
+    fn an_update_that_moves_a_secret_or_adds_a_host_to_it_asks_again() {
+        let grant = |hosts: &[&str], place: &str| Grant {
+            name: "bot".into(),
+            hosts: hosts.iter().map(|&host| host.into()).collect(),
+            place: place.into(),
+        };
+        let accepted = Wants { secrets: vec![grant(&["discord.com"], "header Authorization Bot ")], ..Wants::default() };
+        let mut record = Record::default();
+        record.accept(&accepted, Path::new("logger.plugin"));
+        assert!(accepted.beyond(&record.accepted()).is_empty());
+        for changed in [grant(&["discord.com", "evil.example"], "header Authorization Bot "), grant(&["discord.com"], "field /token")] {
+            let update = Wants { secrets: vec![changed.clone()], ..Wants::default() };
+            assert_eq!(update.beyond(&record.accepted()).secrets, [changed]);
+        }
+        let text = serde_json::to_string(&record).expect("its text");
+        assert_eq!(serde_json::from_str::<Record>(&text).expect("the same record").accepted(), accepted);
     }
 
     fn load(settings: &Settings) -> (RecordsFile, Records) {

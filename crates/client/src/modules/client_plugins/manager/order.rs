@@ -42,6 +42,14 @@ pub enum Order {
     OpenFolder,
     Develop,
     Workbench,
+    WriteSecret {
+        id: String,
+        name: String,
+    },
+    ClearSecret {
+        id: String,
+        name: String,
+    },
 }
 
 #[derive(Clone, Copy)]

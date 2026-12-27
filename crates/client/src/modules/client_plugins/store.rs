@@ -10,6 +10,7 @@ use super::kept::storage;
 const SETTINGS: &str = "settings.json";
 const WINDOWS: &str = "windows.json";
 const DATA: &str = "data";
+const SECRETS: &str = "secrets";
 
 #[derive(Default)]
 pub struct Watched {
@@ -67,6 +68,7 @@ pub struct Saved {
     pub settings: Option<String>,
     pub windows: BTreeMap<String, Rect>,
     pub files: BTreeMap<String, Vec<u8>>,
+    pub secrets: Option<Vec<u8>>,
 }
 
 impl Saved {
@@ -77,6 +79,7 @@ impl Saved {
             settings: std::fs::read_to_string(settings(path)).ok(),
             windows: windows.into_iter().map(|(name, [x, y, w, h])| (name, Rect::new(x, y, w, h))).collect(),
             files: storage::read(&data_folder(path)),
+            secrets: std::fs::read(secrets(path)).ok(),
         }
     }
 }
@@ -90,6 +93,10 @@ pub fn windows(path: &Path, windows: &BTreeMap<String, Rect>) -> (PathBuf, Vec<u
     (beside(path, WINDOWS), serde_json::to_vec(&places).unwrap_or_default())
 }
 
+pub fn secrets(path: &Path) -> PathBuf {
+    beside(path, SECRETS)
+}
+
 pub fn data_folder(path: &Path) -> PathBuf {
     beside(path, DATA)
 }
@@ -101,7 +108,7 @@ pub fn packed(folder: &Path, id: &str) -> PathBuf {
 pub fn delete(path: &Path) -> std::io::Result<()> {
     std::fs::remove_file(path)?;
     let gone = |result: std::io::Result<()>| result.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
-    for file in [SETTINGS, WINDOWS] {
+    for file in [SETTINGS, WINDOWS, SECRETS] {
         gone(std::fs::remove_file(beside(path, file)))?;
     }
     gone(std::fs::remove_dir_all(data_folder(path)))
@@ -133,13 +140,14 @@ mod tests {
             std::fs::write(file, text).expect("where its windows were");
             std::fs::create_dir_all(data_folder(path)).expect("a folder for its files");
             std::fs::write(data_folder(path).join("notes"), "12345").expect("a file of it");
+            std::fs::write(secrets(path), "sealed").expect("its secrets");
             assert_eq!(saved_size(path), 9);
             assert_eq!(Saved::read(path).files.keys().collect::<Vec<_>>(), ["notes"]);
         }
         delete(&path).expect("both files go");
         let mut left: Vec<_> = folder.read_dir().expect("the folder").flatten().map(|entry| entry.file_name()).collect();
         left.sort();
-        assert_eq!(left, ["night.data", "night.plugin", "night.settings.json", "night.windows.json"]);
+        assert_eq!(left, ["night.data", "night.plugin", "night.secrets", "night.settings.json", "night.windows.json"]);
         assert!(delete(&path).is_err());
         let _ = std::fs::remove_dir_all(folder);
     }

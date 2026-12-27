@@ -16,7 +16,7 @@ use super::super::texts::Texts;
 use super::{Content, Sight};
 use crate::content::localization::Params;
 use crate::modules::client_plugins::roster::running_named;
-use crate::modules::client_plugins::running::Running;
+use crate::modules::client_plugins::running::{Running, SecretState};
 
 const LITTLE: Duration = Duration::from_micros(150);
 const MUCH: Duration = Duration::from_micros(1500);
@@ -72,6 +72,7 @@ impl Sight<'_> {
         let running = running_named(self.running, id).filter(|plugin| plugin.is_well());
         if let Some(running) = running {
             rows.extend(own_settings(running, texts));
+            rows.extend(self.secrets(running));
         }
         rows.extend(self.guide(id, installed, summary));
         rows.extend(self.details(about));
@@ -129,6 +130,35 @@ impl Sight<'_> {
             asks.push(Ask { text: self.texts.can_do_nothing.into(), mood: Mood::Calm, why: None });
         }
         vec![parts::section(self.texts.can_do), parts::asks(&asks)]
+    }
+
+    fn secrets(&self, running: &Running) -> Vec<Element> {
+        let (texts, about) = (self.texts, running.about());
+        if about.secrets.is_empty() {
+            return Vec::new();
+        }
+        let mut rows = vec![parts::section(texts.secrets)];
+        if running.secrets_lost {
+            rows.push(parts::row(Words::default().note(texts.secrets_lost, Mood::Worry), Vec::new()));
+        }
+        for (name, secret) in &about.secrets {
+            let (state, mood) = match running.secret_state(name) {
+                SecretState::Missing => (texts.secret_missing, Mood::Calm),
+                SecretState::Set => (texts.secret_set, Mood::Calm),
+                SecretState::Wrong => (texts.secret_wrong, Mood::Worry),
+            };
+            let words = Words::titled(told(&secret.name, self.language))
+                .detail(&texts.secret_detail.replace("%hosts%", &secret.hosts.join(", ")))
+                .note(state, mood);
+            let (id, name) = (about.id.clone(), name.clone());
+            let mut controls =
+                vec![parts::button(&Click::WriteSecret { id: id.clone(), name: name.clone() }, texts.write_secret, Push::Main)];
+            if running.secret_state(&name) != SecretState::Missing {
+                controls.push(parts::button(&Click::ClearSecret { id, name }, texts.clear_secret, Push::Other));
+            }
+            rows.push(parts::row(words, controls));
+        }
+        rows
     }
 
     fn page_of_author(&self, about: &About) -> Vec<Element> {

@@ -35,6 +35,14 @@ pub enum Click {
         id: String,
         slot: String,
     },
+    WriteSecret {
+        id: String,
+        name: String,
+    },
+    ClearSecret {
+        id: String,
+        name: String,
+    },
 }
 
 impl Click {
@@ -66,6 +74,8 @@ impl Click {
             Self::Run { id, action } => format!("run:{id}:{action}"),
             Self::Key { id, slot } => format!("key:{id}:{slot}"),
             Self::FirstKey { id, slot } => format!("first:{id}:{slot}"),
+            Self::WriteSecret { id, name } => format!("secret:{id}:{name}"),
+            Self::ClearSecret { id, name } => format!("forget:{id}:{name}"),
         }
     }
 
@@ -107,6 +117,8 @@ impl Click {
             "run" => Self::Run { id, action: more.parse().ok()? },
             "key" => Self::Key { id, slot },
             "first" => Self::FirstKey { id, slot },
+            "secret" => Self::WriteSecret { id, name: slot },
+            "forget" => Self::ClearSecret { id, name: slot },
             _ => return None,
         })
     }
@@ -134,6 +146,8 @@ mod tests {
             Click::Switch(id()),
             Click::Run { id: id(), action: 3 },
             Click::Key { id: id(), slot: "still/1".into() },
+            Click::WriteSecret { id: id(), name: "bot".into() },
+            Click::ClearSecret { id: id(), name: "bot".into() },
         ] {
             assert_eq!(Click::of(&["plugins_window".into(), "card:other".into(), click.name()]), Some(click));
         }

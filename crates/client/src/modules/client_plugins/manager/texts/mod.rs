@@ -190,6 +190,18 @@ pub struct Texts {
     pub leaving: &'static str,
     pub leave: &'static str,
     pub stopped: &'static str,
+    pub secrets: &'static str,
+    pub secret_uses: &'static str,
+    pub secret_asked: &'static str,
+    pub secret_unfit: &'static str,
+    pub secret_set: &'static str,
+    pub secret_missing: &'static str,
+    pub secret_wrong: &'static str,
+    pub write_secret: &'static str,
+    pub clear_secret: &'static str,
+    pub secrets_lost: &'static str,
+    pub secrets_unprotected: &'static str,
+    pub secret_detail: &'static str,
     pub categories: Categories,
     pub permissions: Permissions,
 }
@@ -322,6 +334,13 @@ mod tests {
                 (texts.ask_update, "%name%"),
                 (texts.ask_accept, "%name%"),
                 (texts.ask_remove, "%name%"),
+                (texts.secret_uses, "%secret%"),
+                (texts.secret_uses, "%hosts%"),
+                (texts.secret_asked, "%plugin%"),
+                (texts.secret_asked, "%secret%"),
+                (texts.secret_asked, "%hosts%"),
+                (texts.secret_unfit, "%secret%"),
+                (texts.secret_detail, "%hosts%"),
             ] {
                 assert!(text.contains(key), "{language:?}: {text}");
             }

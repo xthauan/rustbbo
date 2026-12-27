@@ -140,9 +140,9 @@ impl Bench {
         for (id, evil) in evils {
             let about = About { id: (*id).into(), version: "1.0.0".into(), name: [("en".into(), (*id).into())].into(), ..About::default() };
             let machine = Machine::open(&plugin_host::Engine::default(), &evil.program()).expect("it describes itself");
-            let saved = Saved { settings: Some(String::new()), windows: BTreeMap::new(), files: BTreeMap::new() };
+            let saved = Saved { settings: Some(String::new()), windows: BTreeMap::new(), files: BTreeMap::new(), secrets: None };
             let path = format!("{id}.plugin").into();
-            let kept = (saved, Default::default());
+            let kept = (saved, Default::default(), super::secrets::Origin::File);
             let plugin = Running::start(machine, path, Package::empty(about), "en", bench.plugins.shared(), kept).expect("it starts");
             bench.plugins.running.push(plugin);
         }
@@ -277,7 +277,8 @@ fn a_plugin_that_only_says_that_it_uses_the_web_reaches_nothing() {
     let about = json!({ "web": { "hosts": ["example.com"] }, "trade": {} });
     let package = Package::from_bytes(&packed(&Evil::default(), &about)).expect("a package");
     let machine = Machine::open(&plugin_host::Engine::default(), &package.program).expect("it describes itself");
-    let kept = (Saved { settings: Some(String::new()), windows: BTreeMap::new(), files: BTreeMap::new() }, Default::default());
+    let saved = Saved { settings: Some(String::new()), windows: BTreeMap::new(), files: BTreeMap::new(), secrets: None };
+    let kept = (saved, Default::default(), super::secrets::Origin::File);
     let plugin = Running::start(machine, "evil.plugin".into(), package, "en", bench.plugins.shared(), kept).expect("it starts");
     assert_eq!((plugin.reach().permissions.len(), plugin.needs(Permission::Trade)), (0, false));
     bench.plugins.running.push(plugin);

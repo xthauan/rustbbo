@@ -86,6 +86,12 @@ pub enum Wish {
     Visit {
         address: String,
     },
+    AskSecret {
+        name: String,
+    },
+    SecretForgotten {
+        name: String,
+    },
 }
 
 pub struct Desk<'a, 'c> {

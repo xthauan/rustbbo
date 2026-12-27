@@ -11,6 +11,7 @@ use super::super::shelf::Trust;
 use super::listing::{self, Listing, Offer};
 use super::source::{self, Source};
 use crate::modules::client_plugins::opened::Opened;
+use crate::modules::client_plugins::secrets::Origin;
 use crate::releases::{self, signature};
 
 const NOT_FOUND: u16 = 404;
@@ -41,13 +42,14 @@ impl From<TransferError> for Problem {
 pub struct Fetched {
     pub id: String,
     pub wants: Wants,
+    pub origin: Origin,
     part: PathBuf,
 }
 
 impl Fetched {
-    pub fn keep(id: &str, wants: Wants, bytes: &[u8], folder: &Path) -> Result<Self, Problem> {
+    pub fn keep(id: &str, (wants, origin): (Wants, Origin), bytes: &[u8], folder: &Path) -> Result<Self, Problem> {
         let part = folder.join(format!("{id}.{EXTENSION}.{}{PART}", std::process::id()));
-        let fetched = Self { id: id.to_owned(), wants, part };
+        let fetched = Self { id: id.to_owned(), wants, origin, part };
         sweep(folder);
         fs::create_dir_all(folder).and_then(|()| fs::write(&fetched.part, bytes)).map_err(|e| {
             log::warn!("plugin {id} is not kept: {e}");
@@ -103,7 +105,7 @@ fn inspect(offer: &Offer, bytes: &[u8]) -> Result<(), Problem> {
     }
     let opened = Opened::new(&Engine::default(), Package::from_bytes(bytes), Trust::OfThePlayer);
     let Opened { package, machine, .. } = opened.map_err(damaged)?;
-    let wants = Wants { permissions: machine.permissions().to_vec(), hosts: package.about.hosts().to_vec() };
+    let wants = Wants::of(machine.permissions().to_vec(), &package.about);
     if is_offered(offer, &package.about.id, &wants) { Ok(()) } else { Err(Problem::Damaged) }
 }
 
@@ -121,7 +123,7 @@ fn sweep(folder: &Path) {
 pub fn fetch(source: &Source, offer: &Offer, folder: &Path) -> Result<Fetched, Problem> {
     let bytes = Transfer::new(source.reach).fetch(&source.file(&offer.file), offer.size, |_| Progress::Continue)?;
     inspect(offer, &bytes)?;
-    Fetched::keep(&offer.about.id, offer.wants(), &bytes, folder)
+    Fetched::keep(&offer.about.id, (offer.wants(), Origin::Shop), &bytes, folder)
 }
 
 pub fn packed_picture(file: &Path, picture: &PackedPicture) -> Result<Rgba, Problem> {
@@ -223,6 +225,7 @@ mod tests {
         let wants = |permissions: &[Permission], hosts: &[&str]| Wants {
             permissions: permissions.to_vec(),
             hosts: hosts.iter().map(|&host| host.into()).collect(),
+            secrets: Vec::new(),
         };
         assert!(is_offered(&offers[0], "night-light", &wants(&[Permission::Speak], &[])));
         assert!(is_offered(&offers[0], "night-light", &wants(&[], &[])));

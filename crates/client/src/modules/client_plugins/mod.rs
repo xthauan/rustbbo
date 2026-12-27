@@ -35,6 +35,7 @@ mod roster;
 mod routes;
 mod running;
 mod scenery;
+mod secrets;
 mod signals;
 mod store;
 mod strides;
@@ -126,6 +127,7 @@ pub struct Plugins {
     scenery: Scenery,
     routes: Routes,
     records: Rc<RefCell<Records>>,
+    pacer: Rc<RefCell<secrets::Pacer>>,
     commands: Commands,
     visit: Option<(String, f64)>,
     workbench: Workbench,

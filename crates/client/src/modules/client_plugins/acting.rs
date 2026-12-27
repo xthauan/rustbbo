@@ -85,6 +85,12 @@ impl Plugins {
                     self.fulfil(ctx, index, wish)
                 }
                 Wish::Listen => self.listen(ctx),
+                Wish::AskSecret { name } => self.ask_secret(ctx, index, &name, false),
+                Wish::SecretForgotten { name } => {
+                    self.manager.outdate();
+                    let wishes = self.running[index].tell_secret(ctx, &name);
+                    self.grant(ctx, index, wishes);
+                }
                 Wish::Visit { address } => {
                     let who = manager::name_of(ctx.state, self.running[index].about());
                     self.visit(ctx, &who, address);

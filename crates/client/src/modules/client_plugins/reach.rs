@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use plugins::permission::Permission;
 
+use super::manager::record::Grant;
 use super::places;
 
 pub const OWN: &str = "plugins";
@@ -16,6 +17,7 @@ pub fn begins_the_own_command(written: &str) -> bool {
 pub struct Reach {
     pub permissions: Vec<Permission>,
     pub hosts: Vec<String>,
+    pub secrets: Vec<Grant>,
 }
 
 impl Reach {
@@ -24,7 +26,10 @@ impl Reach {
     }
 
     fn covers(&self, other: &Self) -> bool {
-        other.permissions.iter().all(|&permission| self.has(permission)) && other.hosts.iter().all(|host| self.hosts.contains(host))
+        let has_permissions = other.permissions.iter().all(|&permission| self.has(permission));
+        has_permissions
+            && other.hosts.iter().all(|host| self.hosts.contains(host))
+            && other.secrets.iter().all(|secret| self.secrets.contains(secret))
     }
 }
 
@@ -76,7 +81,7 @@ mod tests {
     use crate::modules::game_chat::commands::KNOWN;
 
     fn reach(permissions: &[Permission], hosts: &[&str]) -> Reach {
-        Reach { permissions: permissions.to_vec(), hosts: hosts.iter().map(|&host| host.into()).collect() }
+        Reach { permissions: permissions.to_vec(), hosts: hosts.iter().map(|&host| host.into()).collect(), secrets: Vec::new() }
     }
 
     #[test]
@@ -93,6 +98,11 @@ mod tests {
         assert!(commands.admit(":kick Pip", &reach(&[Permission::Speak, Permission::Moderate], &[])));
         assert!(commands.admit(":gift Pip", &reach(&[Permission::Speak, Permission::Trade], &[])));
         assert!(!commands.admit(":ask", &reach(&[Permission::Web], &["other.example"])), "it reaches another page");
+        let token = Grant { name: "bot".into(), hosts: vec!["example.com".into()], place: "header Authorization Bot ".into() };
+        let keeper = Reach { secrets: vec![token.clone()], ..reach(&[Permission::Web], &["example.com"]) };
+        commands.set([("post".into(), keeper.clone())]);
+        assert!(!commands.admit(":post hi", &reach(&[Permission::Speak, Permission::Web], &["example.com"])), "its token is not yours");
+        assert!(commands.admit(":post hi", &keeper));
     }
 
     #[test]

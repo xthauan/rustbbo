@@ -27,7 +27,8 @@ impl Plugins {
     }
 
     pub(super) fn shared(&self) -> Shared {
-        Shared { records: Rc::clone(&self.records), diary: self.workbench.diary().clone(), commands: self.commands.clone() }
+        let (records, pacer) = (Rc::clone(&self.records), Rc::clone(&self.pacer));
+        Shared { records, diary: self.workbench.diary().clone(), commands: self.commands.clone(), pacer }
     }
 
     pub(super) fn join(&mut self, ctx: &mut Ctx, index: usize, mut plugin: Running) {

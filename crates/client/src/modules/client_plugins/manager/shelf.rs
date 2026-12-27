@@ -11,6 +11,7 @@ use super::record::{Record, RecordPlaces, Records, RecordsFile, Wants};
 use super::summary::Summary;
 use crate::engine::keybinds::Shortcuts;
 use crate::modules::client_plugins::disk::Disk;
+use crate::modules::client_plugins::secrets::Origin;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trouble {
@@ -243,6 +244,18 @@ impl Shelf {
         self.records.seat(id);
     }
 
+    pub fn come_from(&mut self, id: &str, origin: Origin) {
+        self.records.plugins.entry(id.to_owned()).or_default().origin = Some(origin);
+    }
+
+    pub fn origin_of(&self, path: &Path) -> Origin {
+        if path.is_dir() {
+            return Origin::Folder;
+        }
+        let decided = self.at(path).and_then(|installed| self.decided(installed));
+        decided.and_then(|record| record.origin).unwrap_or(Origin::File)
+    }
+
     pub fn since(&self, id: &str) -> u64 {
         self.record(id).map_or(u64::MAX, Record::since)
     }
@@ -293,7 +306,7 @@ pub mod tests {
     use super::*;
 
     pub fn wants(permissions: &[Permission]) -> Wants {
-        Wants { permissions: permissions.to_vec(), hosts: Vec::new() }
+        Wants { permissions: permissions.to_vec(), ..Wants::default() }
     }
 
     pub fn summary(id: &str, permissions: &[Permission]) -> Summary {
@@ -355,7 +368,7 @@ pub mod tests {
         assert_eq!(shelf.arrive("night-light.plugin".into(), Ok(reaching.clone())), Condition::On);
         reaching.about.permissions.insert("web".into(), web(&["example.com", "other.example"]));
         assert_eq!(shelf.arrive("night-light.plugin".into(), Ok(reaching)), Condition::Waiting);
-        assert_eq!(shelf.unaccepted(&shelf.installed()[0]), Wants { permissions: Vec::new(), hosts: vec!["other.example".into()] });
+        assert_eq!(shelf.unaccepted(&shelf.installed()[0]), Wants { hosts: vec!["other.example".into()], ..Wants::default() });
     }
 
     #[test]

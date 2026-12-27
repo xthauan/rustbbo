@@ -2,11 +2,13 @@ use plugins::actions::{Argument, Replies};
 use plugins::events::Answered;
 use plugins::ui::{Change, Kind, TextLook, Touch, Widget};
 use ui::window::Window;
+use zeroize::Zeroize;
 
 use super::board::{Board, Outcome};
 use super::markup;
 use crate::host::{Ctx, Event, Frame};
 use crate::modules::client_plugins::cover::Cover;
+use crate::modules::client_plugins::secrets::Hidden;
 use crate::windows::view_panel::{Panel, is_close};
 
 const WIDTH: i32 = 340;
@@ -23,6 +25,15 @@ pub enum Purpose {
     Run { action: usize, given: Argument, replies: Replies },
     Touch { action: usize, given: Argument, touch: Touch },
     Tell { number: i32, question: String, writes: Writes },
+    Secret { name: String, longest: u32, value: Option<Hidden> },
+}
+
+impl Drop for Asker {
+    fn drop(&mut self) {
+        if self.is_secret() {
+            self.written.zeroize();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,17 +82,14 @@ impl Asker {
     fn widgets(&self, ctx: &Ctx) -> Vec<Widget> {
         let label = |key: &str| ctx.state.boot.as_ref().and_then(|boot| boot.gamedata.texts.get(key)).unwrap_or_default();
         let mut widgets = vec![Widget::new(OTHERS, Kind::Text { text: self.question.clone(), look: TextLook::default() })];
-        if matches!(self.purpose, Purpose::Write { .. } | Purpose::Tell { writes: Writes::Text, .. }) {
+        let (is_secret, longest) = match &self.purpose {
+            Purpose::Secret { longest, .. } => (true, *longest),
+            _ => (false, LONGEST),
+        };
+        if is_secret || matches!(self.purpose, Purpose::Write { .. } | Purpose::Tell { writes: Writes::Text, .. }) {
             widgets.push(Widget::new(
                 FIELD,
-                Kind::Input {
-                    label: String::new(),
-                    value: self.written.clone(),
-                    placeholder: String::new(),
-                    longest: LONGEST,
-                    lines: 1,
-                    is_secret: false,
-                },
+                Kind::Input { label: String::new(), value: self.written.clone(), placeholder: String::new(), longest, lines: 1, is_secret },
             ));
         }
         widgets.push(Widget::new(OTHERS + 1, Kind::Space(2)));
@@ -125,12 +133,19 @@ impl Asker {
             Purpose::Agree { action, given, text } => {
                 Purpose::Run { action: *action, given: given.clone(), replies: Replies { text: text.clone(), is_sure: true } }
             }
+            Purpose::Secret { name, longest, .. } => {
+                Purpose::Secret { name: name.clone(), longest: *longest, value: Some(Hidden::new(self.written.trim().to_owned())) }
+            }
             other => other.clone(),
         }
     }
 
     pub fn leave(&self, ctx: &mut Ctx) {
         self.board.leave(ctx);
+    }
+
+    pub fn is_secret(&self) -> bool {
+        matches!(self.purpose, Purpose::Secret { .. })
     }
 
     pub fn draw(&mut self, ctx: &mut Ctx, frame: &mut Frame, plugin: &Cover) {

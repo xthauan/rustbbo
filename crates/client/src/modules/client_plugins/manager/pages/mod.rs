@@ -224,6 +224,14 @@ impl<'a> Sight<'a> {
             Ask { text, mood, why }
         };
         let mut asks: Vec<Ask> = wants.permissions.iter().copied().chain(web).map(ask).collect();
+        for grant in &wants.secrets {
+            let what = about.secret(&grant.name).map_or(grant.name.as_str(), |secret| told(&secret.name, self.language));
+            let mut text = format!("· {}", self.texts.secret_uses.replace("%secret%", what).replace("%hosts%", &grant.hosts.join(", ")));
+            if new.secrets.contains(grant) {
+                text += &format!(" ({})", self.texts.can_do_new);
+            }
+            asks.push(Ask { text, mood: Mood::Danger, why: None });
+        }
         asks.sort_by_key(|ask| ask.mood != Mood::Danger);
         asks
     }

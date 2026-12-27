@@ -16,12 +16,13 @@ use plugins::rhythm::Rhythm;
 pub use self::allowance::{Allowance, Charge};
 pub use self::automation::Automation;
 pub use self::crowd::Crowd;
-pub use self::errands::{Errands, Sending};
+pub use self::errands::{Errands, Replied, Sending};
 pub use self::loans::Loans;
 pub use self::storage::Storage;
 use super::reach::{Commands, Reach};
 use super::records::Records;
 use super::scenery::Decor;
+use super::secrets::{Locker, Pacer};
 use super::workbench::Diary;
 
 pub struct Kept {
@@ -39,4 +40,6 @@ pub struct Kept {
     pub automation: Automation,
     pub reach: Reach,
     pub commands: Commands,
+    pub locker: Locker,
+    pub pacer: Rc<RefCell<Pacer>>,
 }

@@ -102,6 +102,8 @@ impl Manager {
                 self.binding = (!is_same).then_some(Binding { id, slot });
             }
             Click::FirstKey { id, slot } => return Some(Order::Rebind { id, slot, shortcut: None }),
+            Click::WriteSecret { id, name } => return Some(Order::WriteSecret { id, name }),
+            Click::ClearSecret { id, name } => return Some(Order::ClearSecret { id, name }),
         }
         None
     }

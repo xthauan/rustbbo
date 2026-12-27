@@ -9,10 +9,13 @@ use plugins::limits::{LONGEST_ADDRESS, MOST_TIMERS, SHORTEST_WAIT};
 use plugins::requests::is_readable_header;
 use plugins::rhythm::Rhythm;
 
+use super::super::secrets::Key;
+
 const MOST_AT_ONCE: usize = 4;
 const LARGEST_ANSWER: u64 = 2 << 20;
 const LARGEST_QUESTION: usize = 256 << 10;
 const MOST_ANSWERS: usize = 64;
+const TOO_MANY: u16 = 429;
 
 struct Timer {
     number: u32,
@@ -26,8 +29,14 @@ pub struct Errands {
     on_their_way: usize,
     sender: Sender<WebPage>,
     answers: Receiver<WebPage>,
-    reply_sender: Sender<WebReply>,
-    replies: Receiver<WebReply>,
+    reply_sender: Sender<Replied>,
+    replies: Receiver<Replied>,
+}
+
+pub struct Replied {
+    pub reply: WebReply,
+    pub key: Option<Key>,
+    pub secret: Option<String>,
 }
 
 impl Default for Errands {
@@ -54,6 +63,8 @@ pub struct Sending {
     pub call: Call,
     pub told: WebReply,
     pub hidden: Vec<String>,
+    pub key: Key,
+    pub secret: Option<String>,
 }
 
 fn hide(mut text: String, hidden: &[String]) -> String {
@@ -126,7 +137,18 @@ impl Errands {
         self.on_their_way += 1;
         told.address = short(&told.address).to_owned();
         told.tag = short(&told.tag).to_owned();
-        let _ = self.reply_sender.send(WebReply { failure: Some(why.to_owned()), ..told });
+        let reply = WebReply { failure: Some(why.to_owned()), ..told };
+        let _ = self.reply_sender.send(Replied { reply, key: None, secret: None });
+    }
+
+    pub fn hold(&mut self, told: WebReply, wait: f64) {
+        if self.on_their_way >= MOST_ANSWERS {
+            return;
+        }
+        self.on_their_way += 1;
+        let headers = vec![("retry-after".to_owned(), format!("{:.0}", wait.ceil()))];
+        let reply = WebReply { status: TOO_MANY, headers, ..told };
+        let _ = self.reply_sender.send(Replied { reply, key: None, secret: None });
     }
 
     pub fn send(&mut self, sending: Sending) -> Result<(), String> {
@@ -137,10 +159,10 @@ impl Errands {
         self.on_their_way += 1;
         let sender = self.reply_sender.clone();
         platform::task::spawn("plugin-request", async move || {
-            let Sending { call, told, hidden } = sending;
+            let Sending { call, told, hidden, key, secret } = sending;
             let result = Stranger::default().request(&call, LARGEST_ANSWER).await;
             drop(call);
-            let _ = sender.send(replied(result, told, &hidden));
+            let _ = sender.send(Replied { reply: replied(result, told, &hidden), key: Some(key), secret });
         });
         Ok(())
     }
@@ -166,8 +188,8 @@ impl Errands {
         pages
     }
 
-    pub fn replies(&mut self) -> Vec<WebReply> {
-        let replies: Vec<WebReply> = self.replies.try_iter().collect();
+    pub fn replies(&mut self) -> Vec<Replied> {
+        let replies: Vec<Replied> = self.replies.try_iter().collect();
         self.on_their_way = self.on_their_way.saturating_sub(replies.len());
         replies
     }
@@ -230,7 +252,7 @@ mod tests {
         (0..1_000).for_each(|_| drop(errands.ask(&long, None, &[])));
         (0..1_000).for_each(|_| errands.refuse(WebReply { address: long.clone(), tag: long.clone(), ..WebReply::default() }, "no"));
         let kept: usize = errands.pages().iter().map(|page| page.address.len()).sum();
-        let replied: usize = errands.replies().iter().map(|reply| reply.address.len() + reply.tag.len()).sum();
+        let replied: usize = errands.replies().iter().map(|replied| replied.reply.address.len() + replied.reply.tag.len()).sum();
         assert!(kept + replied <= MOST_ANSWERS * LONGEST_ADDRESS * 2, "{kept} and {replied} bytes");
     }
 

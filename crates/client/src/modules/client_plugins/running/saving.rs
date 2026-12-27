@@ -29,11 +29,12 @@ impl Running {
     }
 
     pub fn take_saved(&mut self) -> Saved {
-        Saved { settings: self.saved.take(), windows: std::mem::take(&mut self.windows), files: self.kept.storage.take() }
+        let secrets = self.kept.locker.sealed();
+        Saved { settings: self.saved.take(), windows: std::mem::take(&mut self.windows), files: self.kept.storage.take(), secrets }
     }
 
     pub fn saved(&self) -> Saved {
-        Saved { settings: self.saved.clone(), windows: self.windows.clone(), files: self.kept.storage.files().clone() }
+        Saved { settings: self.saved.clone(), windows: self.windows.clone(), files: self.kept.storage.files().clone(), secrets: self.kept.locker.sealed() }
     }
 
     pub fn window_place(&self, action: usize) -> Option<Rect> {
