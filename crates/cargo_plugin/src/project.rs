@@ -11,7 +11,7 @@ const MANIFEST: &str = "Cargo.toml";
 const SEVERAL: &str = "plugins";
 const SECTION: &str = "[package.metadata.plugin]";
 const PICTURES: &str = "pictures";
-const FIELDS: [&str; 8] = ["name", "description", "icon", FIELD, "category", "details", "news", "page"];
+const FIELDS: [&str; 9] = ["name", "description", "icon", FIELD, "category", "details", "news", "page", "secrets"];
 
 #[derive(Debug, Deserialize)]
 struct Manifest {
@@ -218,6 +218,29 @@ Another one.""" }
         let about = written(r#"["Pip"]"#, own).expect("a plugin");
         assert_eq!((about.category, about.page.as_deref()), (Some(Category::Sounds), Some("https://example.com/pip")));
         assert_eq!((about.details["en"].as_str(), about.news["1.1.0"]["en"].as_str()), ("One line.\n\nAnother one.", "It can ring too"));
+    }
+
+    #[test]
+    fn a_secret_is_declared_in_its_own_section() {
+        let own = r#"
+            [package.metadata.plugin.secrets.bot]
+            name = { en = "Bot token" }
+            hosts = ["discord.com"]
+            header = "Authorization"
+            prefix = "Bot "
+            frame = "/d/token"
+            [package.metadata.plugin.secrets.log]
+            name = { en = "Address of the webhook" }
+            hosts = ["discord.com"]
+            address = true
+        "#;
+        let about = written(r#"["Pip"]"#, own).expect("a plugin");
+        let bot = about.secret("bot").expect("the bot");
+        assert_eq!(
+            (bot.header.as_deref(), bot.prefix.as_deref(), bot.frame.as_deref()),
+            (Some("Authorization"), Some("Bot "), Some("/d/token"))
+        );
+        assert!(about.secret("log").is_some_and(|log| log.address && log.hosts == ["discord.com"]));
     }
 
     #[test]

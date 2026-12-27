@@ -18,6 +18,7 @@ use crate::uses::Uses;
 use crate::{Trouble, build};
 
 const ICON_SIDE: u32 = 40;
+const MANIFEST: &str = "Cargo.toml";
 const HOLES: char = '{';
 
 fn places(actions: &[Action]) -> impl Iterator<Item = (&Action, &Place)> {
@@ -150,9 +151,31 @@ pub fn findings(project: &Project, program: &[u8]) -> Findings {
     findings
 }
 
+fn secrets(project: &Project, source: &Source) -> Findings {
+    let declared = &project.about.secrets;
+    let undeclared = source.secrets.iter().filter(|Text { text, .. }| !declared.contains_key(text));
+    let wrong = undeclared.map(|Text { text, file, line }| Mistake {
+        message: format!("it uses the secret {text}, and Cargo.toml does not say what it is: write [package.metadata.plugin.secrets.{text}] with its name, its hosts and where it goes"),
+        file: file.clone(),
+        line: *line,
+        matter: Matter::Pages,
+    });
+    let unused = declared.keys().filter(|name| !source.secrets.iter().any(|used| used.text == **name));
+    let doubts = unused.map(|name| Mistake {
+        message: format!("nothing in the code uses the secret {name}: take it out of Cargo.toml if no request needs it"),
+        file: MANIFEST.to_owned(),
+        line: 1,
+        matter: Matter::Pages,
+    });
+    Findings { wrong: wrong.collect(), doubts: doubts.collect() }
+}
+
 fn in_files(project: &Project, source: &Source) -> Findings {
     let mut findings = texts::check(&project.folder, source);
     findings.wrong.extend(addresses(project, source));
+    let Findings { wrong, doubts } = secrets(project, source);
+    findings.wrong.extend(wrong);
+    findings.doubts.extend(doubts);
     findings
 }
 
@@ -244,6 +267,10 @@ pub fn report(project: &Project) -> Result<(), Trouble> {
     for host in project.about.hosts() {
         println!("  it asks for pages of {host}");
     }
+    for (name, secret) in &project.about.secrets {
+        let what = plugin_host::told(&secret.name, MAIN_LANGUAGE);
+        println!("  it uses the secret {name} ({what}), only with {}", secret.hosts.join(", "));
+    }
     Ok(())
 }
 
@@ -301,6 +328,26 @@ mod tests {
         assert_eq!(idle_hosts(&project, &Source::from_code("fn a() {}")).len(), 1);
         project.about.permissions.clear();
         assert_eq!(addresses(&project, &Source::from_code(code)).len(), 1, "that the web is missing is told once, with all its hosts");
+    }
+
+    #[test]
+    fn the_secrets_of_the_code_and_of_the_manifest_are_compared() {
+        let about = r#"{"id":"logger","version":"1.0.0","name":{},"permissions":{"web":{"hosts":["example.com"]}},
+            "secrets":{"bot":{"name":{"en":"Bot token"},"hosts":["example.com"],"header":"Authorization"},
+            "spare":{"name":{"en":"Spare"},"hosts":["example.com"],"header":"X-Key"}}}"#;
+        let project =
+            Project { folder: Default::default(), about: serde_json::from_str(about).expect("a plugin"), declared: Default::default() };
+        let code = r#"const BOT: &str = "bot";
+        fn send() {
+            Web.request(&Request::get("https://example.com/me").secret(BOT));
+            Web.request(&Request::post_to_secret("log").json(&1));
+            if !Secrets.is_set("key") { Secrets.ask("key"); }
+        }"#;
+        let Findings { wrong, doubts } = secrets(&project, &Source::from_code(code));
+        let wrong: Vec<String> = wrong.iter().map(ToString::to_string).collect();
+        assert_eq!(wrong.len(), 3, "{wrong:?}");
+        assert!(wrong[0].starts_with("src/lib.rs, line 4: it uses the secret log") && wrong[1].contains("secret key"), "{wrong:?}");
+        assert!(doubts.len() == 1 && doubts[0].message.contains("the secret spare"), "{doubts:?}");
     }
 
     #[test]

@@ -44,6 +44,10 @@ const TOOLBAR: &str = "toolbar";
 const COMMAND: &str = "command";
 const WEB: &str = "Web";
 const ASKED: [&str; 3] = ["ask", "send", "send_json"];
+const SECRETS: &str = "Secrets";
+const SECRET_CALLS: [&str; 3] = ["is_set", "ask", "forget"];
+const NAMED_BY: &str = "secret";
+const TO_SECRET: &str = "to_secret";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text {
@@ -57,6 +61,7 @@ pub struct Source {
     pub known: BTreeSet<String>,
     pub shown: Vec<Text>,
     pub addresses: Vec<Text>,
+    pub secrets: Vec<Text>,
 }
 
 pub fn plain(written: &str) -> String {
@@ -241,10 +246,23 @@ impl Reader<'_> {
             let texts = self.values(&arguments);
             self.show(texts);
         }
+        let is_named = method == NAMED_BY || owner.as_deref() == Some(SECRETS) && SECRET_CALLS.contains(&method.as_str());
+        if is_named && let Some(name) = arguments.first().and_then(|token| self.address(std::slice::from_ref(token))) {
+            self.source.secrets.push(name);
+        }
         if owner.as_deref() == Some(WEB) && ASKED.contains(&method.as_str()) {
             let first: Vec<TokenTree> = arguments.into_iter().take_while(|token| !is_mark(Some(token), ',')).collect();
             let address = self.address(&first);
             self.source.addresses.extend(address);
+        }
+    }
+
+    fn secret_made(&mut self, tokens: &[TokenTree], at: usize) {
+        let is_made = name_of(tokens.get(at)).is_some_and(|name| name.ends_with(TO_SECRET))
+            && is_mark(at.checked_sub(1).and_then(|at| tokens.get(at)), ':');
+        let first = inside(tokens.get(at + 1), Delimiter::Parenthesis).and_then(|arguments| arguments.into_iter().next());
+        if is_made && let Some(name) = first.and_then(|token| self.address(&[token])) {
+            self.source.secrets.push(name);
         }
     }
 
@@ -267,6 +285,7 @@ impl Reader<'_> {
             }
             let Some(token) = tokens.get(at) else { break };
             self.call(tokens, at);
+            self.secret_made(tokens, at);
             match token {
                 TokenTree::Group(group) => self.read(&group.stream().into_iter().collect::<Vec<_>>()),
                 TokenTree::Ident(name) => {
@@ -309,18 +328,25 @@ pub fn files(project: &Path) -> Vec<(String, String)> {
 }
 
 impl Source {
-    fn add(&mut self, code: &str, file: &str) {
-        let Ok(tokens) = TokenStream::from_str(code) else { return };
-        let tokens: Vec<TokenTree> = tokens.into_iter().collect();
-        let mut reader = Reader { file, source: self, constants: BTreeMap::new() };
-        reader.learn_constants(&tokens);
-        reader.read(&tokens);
+    fn add(&mut self, tokens: &[TokenTree], file: &str, shared: &BTreeMap<String, String>) {
+        let mut reader = Reader { file, source: self, constants: shared.clone() };
+        reader.learn_constants(tokens);
+        reader.read(tokens);
     }
 
     pub fn of(project: &Path) -> Self {
+        let parsed =
+            files(project).into_iter().filter_map(|(file, code)| Some((file, TokenStream::from_str(&code).ok()?.into_iter().collect())));
+        let parsed: Vec<(String, Vec<TokenTree>)> = parsed.collect();
+        let (mut shared, mut scratch) = (BTreeMap::new(), Self::default());
+        for (file, tokens) in &parsed {
+            let mut reader = Reader { file, source: &mut scratch, constants: BTreeMap::new() };
+            reader.learn_constants(tokens);
+            shared.append(&mut reader.constants);
+        }
         let mut source = Self::default();
-        for (file, code) in files(project) {
-            source.add(&code, &file);
+        for (file, tokens) in &parsed {
+            source.add(tokens, file, &shared);
         }
         source
     }
@@ -328,7 +354,8 @@ impl Source {
     #[cfg(test)]
     pub fn from_code(code: &str) -> Self {
         let mut source = Self::default();
-        source.add(code, "src/lib.rs");
+        let tokens: Vec<TokenTree> = TokenStream::from_str(code).map(|tokens| tokens.into_iter().collect()).unwrap_or_default();
+        source.add(&tokens, "src/lib.rs", &BTreeMap::new());
         source
     }
 }
