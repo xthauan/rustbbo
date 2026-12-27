@@ -49,6 +49,15 @@ impl Events for Clerk {
     fn web_page(&mut self, page: &WebPage) {
         self.note(&page.text().unwrap_or_else(|| "nothing".to_owned()));
     }
+
+    fn web_reply(&mut self, reply: &WebReply) {
+        let wait = reply.header("Retry-After").unwrap_or("-");
+        self.note(&format!("{} {} {} {}", reply.tag, reply.status, wait, reply.text()));
+    }
+
+    fn secret_changed(&mut self, changed: &SecretChanged) {
+        self.note(&format!("{} {}", changed.name, Secrets.is_set(&changed.name)));
+    }
 }
 
 #[actions]
@@ -84,6 +93,11 @@ impl Clerk {
     fn ask(&mut self) {
         Web.ask("https://example.com/prices");
         Chat.notice("Closed");
+    }
+
+    #[command("post")]
+    fn post(&mut self) {
+        Web.request(&Request::post("https://example.com/notes").query("wait", "true").json(&[1, 2]).tag("first"));
     }
 
     #[command("spin")]
@@ -171,6 +185,21 @@ fn a_page_answers_only_when_it_was_asked() {
     assert_eq!(client.plugin().story.last().map(String::as_str), Some("[1]"));
     let twice = why(std::panic::AssertUnwindSafe(|| client.page_refuses("https://example.com/prices", 404)));
     assert!(twice.ends_with("It waits for nothing"), "{twice}");
+}
+
+#[test]
+fn a_request_hears_the_whole_reply_and_a_secret_is_only_known_to_be_there() {
+    let mut client = clerk();
+    client.command("post");
+    let sent = Request::post("https://example.com/notes").query("wait", "true").json(&[1, 2]).tag("first");
+    assert!(client.did(|| Web.request(&sent)));
+    let headers = vec![("retry-after".to_owned(), "2".to_owned())];
+    client.page_replies("https://example.com/notes", WebReply { status: 429, headers, body: b"slow".to_vec(), ..WebReply::default() });
+    assert_eq!(client.plugin().story.last().map(String::as_str), Some("first 429 2 slow"));
+    client.has_secret("key");
+    assert_eq!(client.plugin().story.last().map(String::as_str), Some("key true"));
+    client.secret_is_wrong("key");
+    assert_eq!(client.plugin().story.last().map(String::as_str), Some("key false"));
 }
 
 #[test]

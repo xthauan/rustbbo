@@ -41,6 +41,9 @@ pub mod permission;
 pub mod phrases;
 pub mod program;
 pub mod progress;
+#[cfg(not(target_family = "wasm"))]
+#[doc(hidden)]
+pub mod requests;
 #[doc(hidden)]
 pub mod rhythm;
 pub mod room;
@@ -60,7 +63,7 @@ pub use serde;
 pub const API: u32 = 1;
 
 /// Grows when the API gains something and what was built before goes on working. `tests/format.rs` says when.
-pub const ADDITIONS: u32 = 8;
+pub const ADDITIONS: u32 = 9;
 
 /// The section of the program that says for which version it was built, before anything of it runs.
 #[doc(hidden)]

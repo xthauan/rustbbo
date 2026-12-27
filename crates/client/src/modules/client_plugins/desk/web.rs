@@ -1,6 +1,9 @@
 use plugin_host::is_link;
-use plugins::api::WebHost;
+use plugins::api::{Request, SecretsHost, WebHost};
+use plugins::events::WebReply;
+use plugins::requests::{self, told_address};
 
+use super::super::kept::{Sending, outgoing};
 use super::{Desk, Wish, short};
 
 const LONGEST_TOLD: usize = 200;
@@ -12,6 +15,17 @@ impl Desk<'_, '_> {
             let address = short(address, LONGEST_TOLD);
             self.kept.diary.trouble(&about.id, &format!("it cannot ask for {address}: {why}"), self.ctx.time());
         }
+    }
+
+    fn sending(&self, request: &Request, told: WebReply) -> Result<Sending, String> {
+        let hosts = self.package.about.hosts();
+        if let Some(why) = requests::refusal(request).or_else(|| requests::host_refusal(request, hosts)) {
+            return Err(why);
+        }
+        if let Some(name) = &request.secret {
+            return Err(format!("write [package.metadata.plugin.secrets.{name}] in Cargo.toml"));
+        }
+        Ok(Sending { call: outgoing::call(request, &request.address), told, hidden: Vec::new() })
     }
 }
 
@@ -29,4 +43,29 @@ impl WebHost for Desk<'_, '_> {
             self.wishes.push(Wish::Visit { address: address.to_owned() });
         }
     }
+
+    fn request(&mut self, request: &Request) {
+        let told = WebReply { address: told_address(request), tag: request.tag.clone(), ..WebReply::default() };
+        let sent = match self.sending(request, told.clone()) {
+            Ok(sending) => self.kept.errands.send(sending),
+            Err(why) => {
+                self.kept.errands.refuse(told.clone(), &why);
+                Err(why)
+            }
+        };
+        if let Err(why) = sent {
+            let address = short(&told.address, LONGEST_TOLD);
+            self.kept.diary.trouble(&self.package.about.id, &format!("it cannot send its request to {address}: {why}"), self.ctx.time());
+        }
+    }
+}
+
+impl SecretsHost for Desk<'_, '_> {
+    fn is_set(&mut self, _name: &str) -> bool {
+        false
+    }
+
+    fn ask(&mut self, _name: &str) {}
+
+    fn forget(&mut self, _name: &str) {}
 }

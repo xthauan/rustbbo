@@ -6,7 +6,7 @@ use super::steps::DOOR;
 use crate::api::{
     Again, AvatarCall, Call, ChatCall, ClientCall, ClientSetting, ClipboardCall, ClockCall, Club, ConsoleCall, FloorEditorCall, FloorPlan, Friend, FriendRequest, FriendsCall, FurnitureCall,
     HotelCall, HotelName, InventoryCall, KeyboardCall, MeCall, MoodLightCall, Myself, NotificationsCall, PastLine, PointerCall, PurseCall,
-    RandomCall, RoomCall, RoomRights, SceneryCall, SnowWarCall, SnowWarMatch, SoundsCall, StorageCall, UsersCall, WebCall, WindowsCall, WiredCall,
+    RandomCall, RoomCall, RoomRights, SceneryCall, SecretsCall, SnowWarCall, SnowWarMatch, SoundsCall, StorageCall, UsersCall, WebCall, WindowsCall, WiredCall,
     WiredOwner, WiredValue,
 };
 use crate::belongings::{Carried, Currency, OwnedBadge, OwnedBot, OwnedFurni, OwnedKind, OwnedPet};
@@ -115,6 +115,10 @@ pub struct World {
     pub language: &'static str,
     /// The pages the plugin waits for.
     pub pages: Vec<String>,
+    /// The requests the plugin waits for, with the address and the tag their reply has.
+    pub replies: Vec<(String, String)>,
+    /// The secrets the player has written.
+    pub secrets: Vec<String>,
     pub selected: Option<Selected>,
     /// The keys that are held now.
     pub held: Held,
@@ -189,6 +193,8 @@ impl Default for World {
             phrases: Phrases::default(),
             language: MAIN_LANGUAGE,
             pages: Vec::new(),
+            replies: Vec::new(),
+            secrets: Vec::new(),
             selected: None,
             held: Held::default(),
             open_pages: Vec::new(),
@@ -457,6 +463,7 @@ impl World {
                 self.placed += 1;
                 wire::encode(&self.placed)
             }
+            Call::Secrets(SecretsCall::IsSet { name }) => wire::encode(&self.secrets.contains(name)),
             Call::SnowWar(SnowWarCall::Current {}) => wire::encode(&None::<SnowWarMatch>),
             Call::Sounds(SoundsCall::Volume { .. }) => wire::encode(&100u32),
             Call::Storage(StorageCall::ReadBytes { name }) => wire::encode(&self.kept.get(name)),
@@ -541,6 +548,8 @@ impl World {
             Call::Me(MeCall::Dance { dance }) => self.dance(call, *dance),
             Call::Storage(StorageCall::Delete { name }) => _ = self.kept.remove(name),
             Call::Web(WebCall::Ask { address } | WebCall::SendJson { address, .. }) => self.pages.push(address.clone()),
+            Call::Web(WebCall::Request { request }) => self.replies.push((crate::requests::told_address(request), request.tag.clone())),
+            Call::Secrets(SecretsCall::Forget { name }) => self.secrets.retain(|known| known != name),
             Call::Windows(WindowsCall::ResizePage { page, width, height }) if self.open_pages.contains(page) => {
                 self.page_sizes.insert(*page, (*width, *height));
             }

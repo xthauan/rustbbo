@@ -68,6 +68,7 @@ pub fn source(kind: EventKind) -> Source {
         | EventKind::Quests
         | EventKind::DailyTasks
         | EventKind::WebPage
+        | EventKind::WebReply
         | EventKind::Badges
         | EventKind::Profile
         | EventKind::Wardrobe
@@ -124,6 +125,7 @@ pub fn source(kind: EventKind) -> Source {
         EventKind::MessageShown => Hotel(Cue::Message),
         EventKind::WordsClicked => Player("click on the words the plugin chose in a text"),
         EventKind::SongStarted => Player("turn a jukebox on"),
+        EventKind::SecretChanged => Player("write a secret of the plugin in its page of the plugins"),
     }
 }
 

@@ -48,7 +48,7 @@ Every method you can write in `#[events] impl Events for …`. With `&mut` it ha
 
 **Users**: [user_entered](#user_entered), [user_left](#user_left), [user_changed](#user_changed), [user_renamed](#user_renamed), [user_danced](#user_danced), [user_expressed](#user_expressed), [user_signed](#user_signed), [user_effect](#user_effect), [doorbell](#doorbell), [user_typing](#user_typing), [user_away](#user_away), [user_hand_item](#user_hand_item), [user_respected](#user_respected), [badges](#badges), [profile](#profile), [wear](#wear)
 
-**Web**: [web_page](#web_page)
+**Web**: [web_page](#web_page), [web_reply](#web_reply), [secret_changed](#secret_changed)
 
 **Windows**: [page_opening](#page_opening), [page_opened](#page_opened), [page_closed](#page_closed), [answered](#answered), [floor_plan](#floor_plan)
 
@@ -1732,6 +1732,43 @@ A page you asked for with `Web.ask(…)` or `Web.send(…)` has answered. Permis
 |---|---|
 | `text() -> Option<String>` | Its text, when it worked. |
 | `json() -> Option<T>` | Its data, when it worked and it is JSON as expected: `let prices: Option<Vec<i32>> = page.json();`. |
+
+### web_reply
+
+```
+fn web_reply(&mut self, reply: &WebReply)
+```
+
+A request you sent with `Web.request(…)` has answered, also when its page said no. Permission: [web](permissions.md#web).
+
+| Field | What it is |
+|---|---|
+| `address: String` | The address, as you wrote it, or `secret:<name>` when it went to the address a secret keeps. |
+| `tag: String` | The tag of the request. |
+| `status: u16` | The number the page answered with: 200 when it worked, 404 when it does not exist, 429 when it is asked too often. It is 0 when nothing answered, and `failure` says why. |
+| `body: Vec<u8>` | What it sent. |
+| `headers: Vec<(String, String)>` | Its headers that a plugin may read, with the name in lower case: `content-type`, `retry-after`, `x-ratelimit-…`, `etag`, `last-modified` and `location`. |
+| `failure: Option<String>` | Why nothing answered, or why the client did not send it. |
+
+| Method | What it does |
+|---|---|
+| `is_fine() -> bool` | Whether it worked: a number from 200 to 299. |
+| `text() -> String` | Its text. |
+| `json() -> Option<T>` | Its data, when it is JSON as expected: `let message: Option<Message> = reply.json();`. It is read also when the page said no, since many explain why in JSON. |
+| `header(name: &str) -> Option<&str>` | One of its headers, whatever the case of the name: `reply.header("Retry-After")`. |
+
+### secret_changed
+
+```
+fn secret_changed(&mut self, changed: &SecretChanged)
+```
+
+The player wrote or cleared a secret of the plugin, or its page refused it as wrong. Permission: [web](permissions.md#web).
+
+| Field | What it is |
+|---|---|
+| `name: String` | Its name in `Cargo.toml`. |
+| `is_set: bool` | Whether it can be used now. |
 
 ## Windows events
 

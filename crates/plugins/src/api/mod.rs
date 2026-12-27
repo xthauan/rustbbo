@@ -30,6 +30,7 @@ mod purse;
 mod random;
 mod room;
 mod scenery;
+mod secrets;
 mod shop;
 mod snow_war;
 mod sounds;
@@ -73,6 +74,7 @@ pub use self::purse::{Purse, PurseHost};
 pub use self::random::{Random, RandomHost};
 pub use self::room::{Room, RoomHost, Vote};
 pub use self::scenery::{Scenery, SceneryHost};
+pub use self::secrets::{Secrets, SecretsHost};
 pub use self::shop::{Shop, ShopHost};
 pub use self::snow_war::{SnowWar, SnowWarHost, SnowWarMatch, SnowWarStage};
 pub use self::sounds::{Song, Sound, Sounds, SoundsHost, Volume};
@@ -80,7 +82,7 @@ pub use self::storage::{Storage, StorageHost};
 pub use self::theme::{Theme, ThemeHost};
 pub use self::trade::{Trade, TradeHost};
 pub use self::users::{BanTime, Users, UsersHost};
-pub use self::web::{Web, WebHost};
+pub use self::web::{Body, Method, Request, Web, WebHost};
 pub use self::windows::{Windows, WindowsHost};
 pub use self::wired::{FurniValue, Holder, Wired, WiredHost, WiredOwner, WiredValue, WiredVariable};
 pub(crate) use self::{
@@ -88,7 +90,7 @@ pub(crate) use self::{
     console::ConsoleCall, floor_editor::FloorEditorCall, friends::FriendsCall, furniture::FurnitureCall, groups::GroupsCall, hotel::HotelCall, inventory::InventoryCall,
     keyboard::KeyboardCall, looks::LooksCall, market::MarketCall, me::MeCall, mood_light::MoodLightCall, my_room::MyRoomCall,
     navigator::NavigatorCall, notifications::NotificationsCall, packets::PacketsCall, pets::PetsCall, pointer::PointerCall,
-    progress::ProgressCall, purse::PurseCall, random::RandomCall, room::RoomCall, scenery::SceneryCall, shop::ShopCall,
+    progress::ProgressCall, purse::PurseCall, random::RandomCall, room::RoomCall, scenery::SceneryCall, secrets::SecretsCall, shop::ShopCall,
     snow_war::SnowWarCall, sounds::SoundsCall, storage::StorageCall, theme::ThemeCall, trade::TradeCall, users::UsersCall, web::WebCall,
     windows::WindowsCall, wired::WiredCall,
 };
@@ -209,4 +211,5 @@ areas! {
     Wired(WiredCall, WiredHost),
     Client(ClientCall, ClientHost),
     FloorEditor(FloorEditorCall, FloorEditorHost),
+    Secrets(SecretsCall, SecretsHost),
 }

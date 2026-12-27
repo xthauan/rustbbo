@@ -4,7 +4,7 @@ This page is written from the code. Do not change it by hand.
 
 Every call, by area. An area is a part of the client: write its name, a dot, and the editor lists the rest. A call with `->` answers at once. One without it is an order. `impl ToString` takes a text, a `format!(…)` or a number, and `impl Into<Tile>` a `Tile` or its two numbers: `(4, 7)`.
 
-[Avatar](#avatar) · [Camera](#camera) · [Chat](#chat) · [Clipboard](#clipboard) · [Clock](#clock) · [Collectibles](#collectibles) · [Console](#console) · [Friends](#friends) · [Furniture](#furniture) · [Groups](#groups) · [Hotel](#hotel) · [Inventory](#inventory) · [Keyboard](#keyboard) · [Looks](#looks) · [Market](#market) · [Me](#me) · [MoodLight](#moodlight) · [MyRoom](#myroom) · [Navigator](#navigator) · [Notifications](#notifications) · [Packets](#packets) · [Pets](#pets) · [Pointer](#pointer) · [Progress](#progress) · [Purse](#purse) · [Random](#random) · [Room](#room) · [Scenery](#scenery) · [Shop](#shop) · [SnowWar](#snowwar) · [Sounds](#sounds) · [Storage](#storage) · [Theme](#theme) · [Trade](#trade) · [Users](#users) · [Web](#web) · [Windows](#windows) · [Wired](#wired) · [Client](#client) · [FloorEditor](#flooreditor)
+[Avatar](#avatar) · [Camera](#camera) · [Chat](#chat) · [Clipboard](#clipboard) · [Clock](#clock) · [Collectibles](#collectibles) · [Console](#console) · [Friends](#friends) · [Furniture](#furniture) · [Groups](#groups) · [Hotel](#hotel) · [Inventory](#inventory) · [Keyboard](#keyboard) · [Looks](#looks) · [Market](#market) · [Me](#me) · [MoodLight](#moodlight) · [MyRoom](#myroom) · [Navigator](#navigator) · [Notifications](#notifications) · [Packets](#packets) · [Pets](#pets) · [Pointer](#pointer) · [Progress](#progress) · [Purse](#purse) · [Random](#random) · [Room](#room) · [Scenery](#scenery) · [Shop](#shop) · [SnowWar](#snowwar) · [Sounds](#sounds) · [Storage](#storage) · [Theme](#theme) · [Trade](#trade) · [Users](#users) · [Web](#web) · [Windows](#windows) · [Wired](#wired) · [Client](#client) · [FloorEditor](#flooreditor) · [Secrets](#secrets)
 
 ## Avatar
 
@@ -554,6 +554,7 @@ Pages of the internet. Only those of the hosts written in the permission `web` o
 | `Web.ask(address: impl ToString)` | Asks for a page. What it answers arrives in the event `web_page`. | [web](permissions.md#web) |
 | `Web.send_json(address: impl ToString, json: impl ToString)` | Sends a text of JSON to a page. `Web.send(address, &value)` is easier. | [web](permissions.md#web) |
 | `Web.open(address: impl ToString)` | Opens a page in the browser of the computer, if the player accepts it. It can be of any host, with `https` or `http`. |  |
+| `Web.request(request: &Request)` | Sends a whole request, made with `Request::get(…)` or another of its methods. The answer arrives in the event `web_reply`, with its number, its text and its headers, also when the page says no. | [web](permissions.md#web) |
 
 ## Windows
 
@@ -606,3 +607,13 @@ The editor of the floor of the room. `Page::FloorEditor` opens it.
 |---|---|---|
 | `FloorEditor.plan() -> Option<FloorPlan>` | What is drawn in the editor now, or nothing when it is closed. |  |
 | `FloorEditor.set_plan(plan: &FloorPlan)` | Changes what is drawn in the editor. The player still has to save it. The tiles with furni stay as they are, and a plan that is larger than the hotel accepts is left out. |  |
+
+## Secrets
+
+The secrets of the plugin: tokens, keys, passwords and private addresses that the player writes in the client. The plugin never reads them: it names them in `Request::secret`, and the client puts them where `Cargo.toml` says.
+
+| Call | What it does | Permission |
+|---|---|---|
+| `Secrets.is_set(name: impl ToString) -> bool` | Whether the player has written this secret, and it was not refused by its page as wrong. | [web](permissions.md#web) |
+| `Secrets.ask(name: impl ToString)` | Opens the field of the client where the player writes this secret. The event `secret_changed` says when it is ready. | [web](permissions.md#web) |
+| `Secrets.forget(name: impl ToString)` | Forgets the secret, as if it was never written. | [web](permissions.md#web) |

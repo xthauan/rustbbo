@@ -4,8 +4,8 @@ Everything the API has. These pages are written from the code, so they are never
 
 | Page | What it has |
 |---|---|
-| [Calls](reference/calls.md) | 310 calls in 40 areas: what you can ask of the client |
-| [Events](reference/events.md) | 125 events: what you can listen to, change and stop |
+| [Calls](reference/calls.md) | 314 calls in 41 areas: what you can ask of the client |
+| [Events](reference/events.md) | 127 events: what you can listen to, change and stop |
 | [Places and attributes](reference/places.md) | where a method appears and what goes over a struct or a field |
 | [Windows and drawings](reference/interface.md) | the controls of a window and what is drawn over the room |
 | [Things](reference/things.md) | users, furni, rooms, looks…: their fields and what can be done with them |
@@ -58,3 +58,4 @@ Everything the API has. These pages are written from the code, so they are never
 | [Wired](reference/calls.md#wired) | The wired of the room. |
 | [Client](reference/calls.md#client) | The settings of the client. The player keeps theirs, and changing one in its window wins over the plugin. |
 | [FloorEditor](reference/calls.md#flooreditor) | The editor of the floor of the room. `Page::FloorEditor` opens it. |
+| [Secrets](reference/calls.md#secrets) | The secrets of the plugin: tokens, keys, passwords and private addresses that the player writes in the client. The plugin never reads them: it names them in `Request::secret`, and the client puts them where `Cargo.toml` says. |
