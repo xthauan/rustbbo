@@ -163,8 +163,8 @@ impl Sight<'_> {
             }
             rows.push(parts::row(Words::titled(texts.in_bar), vec![parts::switch(&click)]));
         }
-        rows.extend(running.and_then(own_settings));
         rows.extend(self.guide(id, installed, summary));
+        rows.extend(running.and_then(own_settings));
         if wants_the_assistant(summary) {
             rows.extend(self.assistant(id, running));
         }
